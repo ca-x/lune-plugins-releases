@@ -50,6 +50,24 @@ char *plugin_content_call(const char *request_json); /* source or lists */
 | `detail` | `id` | 影片信息和 `playlists[].episodes[]` |
 | `play` | `id`、`mediaId`、`playlistId`、`episodeId` | `streams` 数组，每项至少有公网 HTTPS `url` 和 `format` |
 
+## 运行原生片源和片单示例
+
+[示例工程](examples/native-content) 使用同一套 ABI 构建两个不同的包。请保留 `examples/lists.json`，片单构建时会读入它。默认构建片源 `org.example.shorts`，提供目录、检索、详情和播放。另一次构建添加 `lists` 特性，生成片单 `org.example.weekend`，从当前账号的 `storage.label` 读取显示名称。在技能目录执行以下命令。
+
+```sh
+cd examples/native-content
+cargo test --locked
+cargo test --locked --features lists
+out=$(mktemp -d)
+cargo build --release --locked --target-dir "$out/source"
+cargo build --release --locked --features lists --target-dir "$out/lists"
+cp "$out/source/release/liblune_demo_content.so" "$out/shorts-linux-$(uname -m).so"
+cp "$out/lists/release/liblune_demo_content.so" "$out/weekend-linux-$(uname -m).so"
+sha256sum "$out"/*.so
+```
+
+两个产物分别填写 `capability` 为 `source` 和 `lists`，分别计算摘要。片源使用 [Mux 测试流](https://test-streams.mux.dev/)，仅供联调。Big Buck Bunny © 2008 Blender Foundation，[CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)。片单的 `label` 可使用下面的页面编辑，刷新片库验证改动。
+
 ## 设置页和生命周期
 
 可选清单字段 `page` 是最多 64 KiB 的非空 HTML 字符串。宿主通过沙箱 iframe 和 `window.lune.call` 提供 `host.info`、`settings.read`、`settings.write`。页面仅用内联脚本和样式，`window.lune.lang` 可用于中英文。示例在用户提交时读取之前展示的版本进行条件写入。

@@ -24,7 +24,7 @@ description: Use when a developer builds, tests, publishes or troubleshoots 月�
 
 ## 原生包与 Rutis
 
-先读 [原生接口、设置页与签名流程](native.md)。自定义包的 `id` 和 `package` 用同一个反向域名，如 `org.example.demo`。`demo` 单段名称无法注册。`capability` 只能选 `hls`、`source` 或 `lists`。一个能力可由多个不同包实现。不要占用官方 `org.cax.lune.` 前缀、短 ID 或特权接口。
+先读 [原生接口、设置页与签名流程](native.md)。如果开发 Rust 片源或动态片单，可直接使用 [双模式示例](examples/native-content/src/lib.rs) 和文档里的两套构建命令。自定义包的 `id` 和 `package` 用同一个反向域名，如 `org.example.demo`。`demo` 单段名称无法注册。`capability` 只能选 `hls`、`source` 或 `lists`。一个能力可由多个不同包实现。不要占用官方 `org.cax.lune.` 前缀、短 ID 或特权接口。
 
 在本目录运行以下命令验证 [HLS 示例](examples/hls.rs)。示例只清除自定义测试标记包围的固定片段，保留正常内容和不完整标记。真实规则还要验证密钥、初始化片段、序列号、断点及音画同步。完全直连绕过服务端过滤，验收去广告请选择中继或智能直连。
 
