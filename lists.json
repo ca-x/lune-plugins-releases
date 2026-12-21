@@ -1,0 +1,11 @@
+{
+  "schema": "lune-lists/v1",
+  "lists": [{
+    "id": "blender",
+    "name": "开放电影短片",
+    "items": [
+      {"title": "Big Buck Bunny", "year": 2008},
+      {"title": "Sintel", "year": 2010}
+    ]
+  }]
+}

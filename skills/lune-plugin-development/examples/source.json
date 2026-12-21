@@ -1,0 +1,4 @@
+{
+  "name": "演示片源",
+  "plugins": [{"id":"org.example.shorts","version":"1.0.0","url":"./source.mjs"}]
+}
