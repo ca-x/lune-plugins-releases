@@ -30,7 +30,6 @@ jobs:
       base: ${{ steps.latest.outputs.base }}
       build: ${{ steps.plan.outputs.build }}
       reuse: ${{ steps.plan.outputs.reuse }}
-      origins: ${{ steps.plan.outputs.origins }}
     steps:
       - name: Accept only stable tags
         run: |
@@ -149,6 +148,9 @@ jobs:
     environment: plugin-source
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    env:
+      BASE: ${{ needs.resolve.outputs.base }}
+      REUSE: ${{ needs.resolve.outputs.reuse }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -170,19 +172,15 @@ jobs:
           pattern: linux-*
           path: built
           merge-multiple: true
-      - name: Download signed catalogs for unchanged packages
+      - name: Download the last signed catalog for unchanged packages
+        if: env.REUSE != ''
         env:
           GH_TOKEN: ${{ github.token }}
-          ORIGINS: ${{ needs.resolve.outputs.origins }}
         run: |
           mkdir -p built prior
-          for v in $ORIGINS; do
-            gh release download "$v" -R "$GITHUB_REPOSITORY" -D "prior/$v"
-          done
+          gh release download "$BASE" -R "$GITHUB_REPOSITORY" -D prior
       - name: Verify signatures and carry forward the exact original binaries
-        env:
-          REUSE: ${{ needs.resolve.outputs.reuse }}
-        run: python3 -B .github/packages.py carry "$REUSE"
+        run: python3 -B .github/packages.py carry "$BASE" "$TAG" "$REUSE"
       - name: Collect declared libraries and public metadata
         env:
           SHA: ${{ needs.resolve.outputs.sha }}
@@ -193,10 +191,8 @@ jobs:
           python3 -B -m unittest discover -s tools/release
           python3 -B tools/release/catalog.py "$TAG" "$GITHUB_REPOSITORY" ../built ../dist
           cp .github/signing/plugin-key.json{,.sig} ../dist/
-      - name: Reject any change to a reused catalog entry
-        env:
-          REUSE: ${{ needs.resolve.outputs.reuse }}
-        run: python3 -B .github/packages.py check "$REUSE"
+      - name: Verify changed versions and reject changes to reused entries
+        run: python3 -B .github/packages.py check "$BASE" "$TAG" "$REUSE"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: unsigned
@@ -261,7 +257,7 @@ jobs:
           {
             echo '目录版本不是插件版本。请通过 Web 插件市场按需更新，未变更的插件无需重装。'
             echo
-            if [[ -n $BUILD ]]; then echo "本次更新：$BUILD"; else echo '本次仅修正目录。'; fi
+            echo "本次更新：$BUILD"
             echo
             jq -r '.plugins[] | "- \(.profile.zh.name) \(.version)"' dist/plugins.json
           } > notes.md

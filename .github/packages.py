@@ -71,63 +71,64 @@ def plan(previous, current, base, tag):
     if version(tag) < version(base):
         raise ValueError('Stale catalog tag')
     old, new = snapshot(previous, base), snapshot(current, tag)
-    build, reuse = [], {}
+    build, reuse = [], []
     for plugin, (release, inputs) in new.items():
         prior, original = old[plugin]
         if original != inputs:
-            # Use the new catalog number only for plugins that changed. This also
-            # prevents reuse of a historical version number after a correction.
+            # Only changed plugins adopt the new catalog number. It must exceed
+            # *all* past versions, even those superseded by a corrected catalog.
             if release != tag or version(release) <= version(base):
                 raise ValueError(f'{plugin}: bump this changed package to {tag}')
             build.append(plugin)
         elif prior == release:
-            reuse[plugin] = base
-        elif (base, tag, prior, release) == ('v0.3.14', 'v0.3.15', 'v0.3.14', 'v0.3.13') and plugin in (
-                'parental-control', 'content-source', 'xiaoya'):
-            # One-time catalog repair, with unchanged inputs and the exact original
-            # signed .13 entry. Installed .14 packages are never downgraded by LUNE.
-            reuse[plugin] = release
+            reuse.append(plugin)
         else:
             raise ValueError(f'{plugin}: unchanged package must stay at {prior}')
-    if tag != base and not build and set(reuse.values()) == {base}:
+    if tag != base and not build:
         raise ValueError('Nothing to release')
     return build, reuse
 
 
-def carry(reuse, base_dir, built, output=None):
-    """Use only catalogs verified by catalog.mjs; preserve the entire signed entry."""
-    if output is not None:
-        actual = {p['id']: p for p in json.loads((output / 'plugins.json').read_bytes())['plugins']}
-    for tag in sorted(set(reuse.values())):
-        version(tag)
-        directory = base_dir / tag
-        if output is None:
-            subprocess.run(['node', str(Path(__file__).with_name('catalog.mjs')),
-                            'verify', tag, str(directory)], check=True)
-        rows = {p['id']: p for p in json.loads((directory / 'plugins.json').read_bytes())['plugins']}
-        for plugin, source in reuse.items():
-            if source != tag:
-                continue
-            row = rows[plugin]
-            if output is not None:
-                if actual[plugin] != row:
-                    raise ValueError(f'{plugin}: signed entry changed without a version bump')
-                continue
-            for platform, asset in row['binaries'].items():
-                dest = built / f"lune_{plugin.replace('-', '_')}-{platform}.so"
-                if dest.exists():
-                    raise ValueError('Unexpected rebuild of an unchanged plugin')
-                shutil.copyfile(directory / asset['name'], dest)
+def entries(directory):
+    rows = json.loads((directory / 'plugins.json').read_bytes())['plugins']
+    return {row['id']: row for row in rows}
+
+
+def carry(reuse, base, prior, built):
+    """Every published catalog is complete, even when its package versions differ."""
+    if not reuse:
+        return
+    subprocess.run(['node', str(Path(__file__).with_name('catalog.mjs')),
+                    'verify', base, str(prior)], check=True)
+    previous = entries(prior)
+    for plugin in reuse:
+        for platform, asset in previous[plugin]['binaries'].items():
+            dest = built / f"lune_{plugin.replace('-', '_')}-{platform}.so"
+            if dest.exists():
+                raise ValueError('Unexpected rebuild of an unchanged plugin')
+            shutil.copyfile(prior / asset['name'], dest)
+
+
+def check(reuse, tag, prior, output):
+    previous = entries(prior) if reuse else {}
+    actual = entries(output)
+    for plugin in IDS:
+        if plugin in reuse:
+            if actual[plugin] != previous[plugin]:
+                raise ValueError(f'{plugin}: signed entry changed without a version bump')
+        elif actual[plugin]['version'] != tag:
+            raise ValueError(f'{plugin}: built package version must match {tag}')
 
 
 if __name__ == '__main__':
-    command, *args = sys.argv[1:]
+    command, base, tag, *args = sys.argv[1:]
     if command == 'plan':
-        changed, retained = plan(Path('previous'), Path('source'), *args)
+        changed, retained = plan(Path('previous'), Path('source'), base, tag)
         print('build=' + ' '.join(changed))
-        print('reuse=' + json.dumps(retained, separators=(',', ':')))
-        print('origins=' + ' '.join(sorted(set(retained.values()))))
-    elif command in ('carry', 'check'):
-        carry(json.loads(args[0]), Path('prior'), Path('built'), Path('dist') if command == 'check' else None)
+        print('reuse=' + ' '.join(retained))
+    elif command == 'carry':
+        carry(args[0].split(), base, Path('prior'), Path('built'))
+    elif command == 'check':
+        check(args[0].split(), tag, Path('prior'), Path('dist'))
     else:
         raise ValueError('Unknown command')

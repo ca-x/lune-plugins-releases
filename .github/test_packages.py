@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from packages import IDS, carry, plan
+from packages import IDS, carry, check, plan
 
 
 class PackageTests(unittest.TestCase):
@@ -43,7 +43,7 @@ class PackageTests(unittest.TestCase):
         (self.new / 'plugins/content-source/index.html').write_text('new page')
         build, reuse = self.change(versions={'content-source': '0.3.16'})
         self.assertEqual(build, ['content-source'])
-        self.assertEqual(reuse, {k: 'v0.3.15' for k in IDS if k != 'content-source'})
+        self.assertEqual(reuse, [k for k in IDS if k != 'content-source'])
 
     def test_dependency_closure_only_affects_users(self):
         build, _ = self.change(dependency='2', versions={'xiaoya': '0.3.16'})
@@ -68,25 +68,29 @@ class PackageTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Nothing to release'):
             self.change()
 
-    def test_mixed_repair_and_latest_rehearsal(self):
-        self.source(self.old, '0.3.14', dict.fromkeys(IDS, '0.3.14'))
+    def test_latest_mixed_release_is_reusable_without_rebuilds(self):
         self.source(self.new, '0.3.15', {'hls-ad-filter': '0.3.14'})
-        self.assertEqual(plan(self.old, self.new, 'v0.3.14', 'v0.3.15'),
-                         ([], {k: 'v0.3.14' if k == 'hls-ad-filter' else 'v0.3.13' for k in IDS}))
         self.assertEqual(plan(self.new, self.new, 'v0.3.15', 'v0.3.15'),
-                         ([], dict.fromkeys(IDS, 'v0.3.15')))
+                         ([], list(IDS)))
+
+    def test_no_further_catalog_version_reversals(self):
+        self.source(self.old, '0.3.15', {'hls-ad-filter': '0.3.14'})
+        self.source(self.new, '0.3.16')
+        with self.assertRaisesRegex(ValueError, 'must stay at v0.3.14'):
+            plan(self.old, self.new, 'v0.3.15', 'v0.3.16')
 
     def test_no_copy_on_failed_verification(self):
         with patch('packages.subprocess.run', side_effect=subprocess.CalledProcessError(1, 'verify')):
             with self.assertRaises(subprocess.CalledProcessError):
-                carry({'xiaoya': 'v0.3.13'}, self.path, self.new)
+                carry(['xiaoya'], 'v0.3.13', self.path, self.new)
         self.assertFalse(self.new.exists())
 
     def test_rejects_replaced_entry_even_when_version_is_unchanged(self):
-        prior = self.path / 'v0.3.13'
-        for folder, page in ((prior, 'signed'), (self.new, 'different')):
+        for folder, page in ((self.old, 'signed'), (self.new, 'different')):
             folder.mkdir()
-            row = {'id': 'xiaoya', 'version': 'v0.3.13', 'page': page}
-            (folder / 'plugins.json').write_text(json.dumps({'plugins': [row]}))
+            rows = [{'id': p, 'version': 'v0.3.13', 'page': page} for p in IDS]
+            (folder / 'plugins.json').write_text(json.dumps({'plugins': rows}))
         with self.assertRaisesRegex(ValueError, 'signed entry changed'):
-            carry({'xiaoya': 'v0.3.13'}, self.path, self.path, self.new)
+            check(IDS, 'v0.3.16', self.old, self.new)
+        with self.assertRaisesRegex(ValueError, 'built package version'):
+            check([], 'v0.3.16', self.old, self.new)
