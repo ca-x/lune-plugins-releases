@@ -9,6 +9,7 @@
 | HLS 去广告 | `hls-ad-filter` | 跳过受支持的 HLS 点播清单中标记或识别出的插播广告。 | Professional 或 Ultimate |
 | 家长控制 | `parental-control` | 创建儿童账号，设置观看时段、每日限额、内容类型和关键词过滤。 | Professional 或 Ultimate |
 | 小果视频源 | `content-source` | 导入可搜索和播放的片源，也支持纯数据片单。 | Professional 或 Ultimate |
+| 小雅影库 | `xiaoya` | 浏览已配置的小雅目录、播放影片。 | 基础功能免费，索引和搜索需要小雅增强授权 |
 
 ## 自己开发插件
 
@@ -30,3 +31,24 @@ npx skills add ca-x/lune-plugins-releases --skill lune-plugin-development
 ## 发布与校验
 
 每个 [Release](https://github.com/ca-x/lune-plugins-releases/releases) 包含独立的插件 `.so`、列明版本与授权档位的 `plugins.json`、清单签名和发布证书。LUNE 使用内置作者公钥验证发布证书，再校验清单签名和每个安装包的 SHA-256。
+
+原生客户端 0.3.7 起在「设置 → 插件」查看已安装项和内置镜像。安装和升级仍由站长在 Web 插件市场完成。月白 0.5.26 起，启用并授权的 HLS 去广告插件支持原生选项。
+
+### 维护者：在本仓库构建
+
+先把与工作区版本一致的稳定标签推送到私有源码仓。然后在这里的 **Actions → LUNE plugins → Run workflow** 选 `main`，或运行：
+
+```sh
+# 已发布标签也能演练；不会上传第二份签名或改写 Release。
+gh workflow run release.yml -R ca-x/lune-plugins-releases --ref main -f tag=v0.3.14 -f verify=true
+# 新版本确认无误后，以新标签发布：
+gh workflow run release.yml -R ca-x/lune-plugins-releases --ref main -f tag="$NEW_TAG" -f verify=false
+```
+
+两个 Environment 都只允许 `main`：`plugin-source` 的 `PLUGIN_SOURCE_DEPLOY_KEY` 仅能读取插件源码；`plugin-release` 的 `LUNE_PLUGIN_SIGNING_KEY` 只供独立签名任务使用。构建固定同一源码提交，不上传源码、编译日志或缓存。签名任务不运行插件代码；核对作者证书、四个官方插件的身份、架构和摘要，演练只在内存中签名并验签。仅正式发布任务获得本仓库的 `contents: write`，不需要跨仓写令牌或作者私钥。已有公开标签不能覆盖。
+
+下载某版本的全部 12 个附件到空目录后，可以离线验证：
+
+```sh
+node .github/catalog.mjs verify v0.3.14 ./dist
+```
