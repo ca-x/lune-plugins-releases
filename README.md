@@ -32,15 +32,20 @@ npx skills add ca-x/lune-plugins-releases --skill lune-plugin-development
 
 每个 [Release](https://github.com/ca-x/lune-plugins-releases/releases) 包含独立的插件 `.so`、列明版本与授权档位的 `plugins.json`、清单签名和发布证书。LUNE 使用内置作者公钥验证发布证书，再校验清单签名和每个安装包的 SHA-256。
 
+**目录版本不等于插件版本。** 每份目录都列出全部插件，市场只提示有更高版本的已安装项。比如从 v0.3.13 检查 v0.3.15 目录，只有 HLS 去广告升级到 v0.3.14，家长控制、小果视频源和小雅影库继续用 v0.3.13。已经安装 v0.3.14 的用户无需卸载或回退。
+
 原生客户端 0.3.7 起在「设置 → 插件」查看已安装项和内置镜像。安装和升级仍由站长在 Web 插件市场完成。月白 0.5.26 起，启用并授权的 HLS 去广告插件支持原生选项。
 
 ### 维护者：在本仓库构建
 
-先把与工作区版本一致的稳定标签推送到私有源码仓。然后在这里的 **Actions → LUNE plugins → Run workflow** 选 `main`，或运行：
+先在私有源码仓更新工作区目录版本，仅将实际有变更的插件升到新目录版本，推送对应稳定标签。发布流程对比上一公开目录所对应的源码标签，检查各插件的源码、页面、元数据和依赖。只构建变化项，其他条目连同已验签的两架构二进制原样复用。漏升、空升、同版本内容漂移或无变化的新目录都会阻止发布。
+
+在本仓库 **Actions → LUNE plugins → Run workflow** 选 `main`，或运行：
 
 ```sh
-# 已发布标签也能演练；不会上传第二份签名或改写 Release。
-gh workflow run release.yml -R ca-x/lune-plugins-releases --ref main -f tag=v0.3.14 -f verify=true
+# 以最新已发布目录演练复用和验签；发布前改为候选标签，先演练构建。
+NEW_TAG=$(gh release view -R ca-x/lune-plugins-releases --json tagName -q .tagName)
+gh workflow run release.yml -R ca-x/lune-plugins-releases --ref main -f tag="$NEW_TAG" -f verify=true
 # 新版本确认无误后，以新标签发布：
 gh workflow run release.yml -R ca-x/lune-plugins-releases --ref main -f tag="$NEW_TAG" -f verify=false
 ```
@@ -50,5 +55,5 @@ gh workflow run release.yml -R ca-x/lune-plugins-releases --ref main -f tag="$NE
 下载某版本的全部 12 个附件到空目录后，可以离线验证：
 
 ```sh
-node .github/catalog.mjs verify v0.3.14 ./dist
+node .github/catalog.mjs verify v0.3.15 ./dist
 ```
