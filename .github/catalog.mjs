@@ -51,6 +51,10 @@ function check(mode, tag, dir) {
   equal(data.tag, tag);
   ok(Array.isArray(data.plugins));
   const unseen = new Map(packages);
+  const [major, minor, patch] = tag.slice(1).split('.').map(Number);
+  if (major > 0 || minor > 3 || (minor === 3 && patch >= 19)) {
+    unseen.set('tinyasr', ['tinyasr', 'speech', 'free']);
+  }
   for (const plugin of data.plugins) {
     same([plugin.package, plugin.capability, plugin.license], unseen.get(plugin.id));
     unseen.delete(plugin.id);

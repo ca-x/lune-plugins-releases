@@ -16,6 +16,10 @@ def version(tag):
     return tuple(map(int, tag[1:].split('.')))
 
 
+def ids(tag):
+    return IDS + (('tinyasr',) if version(tag) >= (0, 3, 19) else ())
+
+
 def toml(path):
     return tomllib.loads(path.read_text(encoding='utf-8'))
 
@@ -48,10 +52,14 @@ def snapshot(root, tag):
     lock = toml(root / 'Cargo.lock')['package']
     catalog = json.loads((root / '.github/plugin-catalog.json').read_bytes())
     entries = {entry['id']: entry for entry in catalog}
-    if len(catalog) != len(IDS) or set(entries) != set(IDS):
+    if len(catalog) != len(ids(tag)) or set(entries) != set(ids(tag)):
         raise ValueError('Review official package identities before changing the set')
+    # Membership is separately checked against the versioned allowlist above.
+    members = workspace['workspace'].pop('members', None)
+    if members is not None and sorted(members) != sorted('plugins/' + p for p in ids(tag)):
+        raise ValueError('Unexpected workspace members')
     result = {}
-    for plugin in IDS:
+    for plugin in ids(tag):
         folder = root / 'plugins' / plugin
         manifest = toml(folder / 'Cargo.toml')
         name = manifest['package']['name']
@@ -73,7 +81,7 @@ def plan(previous, current, base, tag):
     old, new = snapshot(previous, base), snapshot(current, tag)
     build, reuse = [], []
     for plugin, (release, inputs) in new.items():
-        prior, original = old[plugin]
+        prior, original = old.get(plugin, (None, None))
         if original != inputs:
             # Only changed plugins adopt the new catalog number. It must exceed
             # *all* past versions, even those superseded by a corrected catalog.
@@ -112,7 +120,7 @@ def carry(reuse, base, prior, built):
 def check(reuse, tag, prior, output):
     previous = entries(prior) if reuse else {}
     actual = entries(output)
-    for plugin in IDS:
+    for plugin in ids(tag):
         if plugin in reuse:
             if actual[plugin] != previous[plugin]:
                 raise ValueError(f'{plugin}: signed entry changed without a version bump')

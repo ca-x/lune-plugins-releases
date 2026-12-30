@@ -94,3 +94,9 @@ class PackageTests(unittest.TestCase):
             check(IDS, 'v0.3.16', self.old, self.new)
         with self.assertRaisesRegex(ValueError, 'built package version'):
             check([], 'v0.3.16', self.old, self.new)
+
+    def test_add_speech_without_rebuilding_existing_packages(self):
+        self.source(self.old, '0.3.18')
+        with patch.dict(self.source.__globals__, IDS=IDS + ('tinyasr',)):
+            self.source(self.new, '0.3.19', {'tinyasr': '0.3.19'})
+        self.assertEqual(plan(self.old, self.new, 'v0.3.18', 'v0.3.19'), (['tinyasr'], list(IDS)))
