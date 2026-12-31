@@ -30,3 +30,11 @@ export function pins(plugin) {
     return {id, pin, url};
   });
 }
+
+export function pagesAlias(url, location) {
+  const prefix = 'https://ca-x.github.io/lune-web/updates/extensions/';
+  ok(url.startsWith(prefix));
+  const target = 'https://ca-x.czyt.eu.org/lune-web/updates/extensions/' + url.slice(prefix.length);
+  equal(location, target);
+  return target;
+}

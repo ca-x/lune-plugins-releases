@@ -1,6 +1,6 @@
 import { deepStrictEqual, throws } from 'node:assert/strict';
 import { test } from 'node:test';
-import { pins, slots } from './components.mjs';
+import { pagesAlias, pins, slots } from './components.mjs';
 
 function entry(id = 'hls-ad-filter') {
   const pin = (host, digit) => ({
@@ -34,5 +34,15 @@ test('reject undeclared hosts, extra URLs, shared digests or invalid package pin
     const item = entry();
     Object.assign(item.components.nsh.standard, patch);
     throws(() => pins(item));
+  }
+});
+
+test('only follow the GitHub Pages alias to the identical pinned path', () => {
+  const url = `${pins(entry())[0].url}/latest.json`;
+  const alias = url.replace('ca-x.github.io', 'ca-x.czyt.eu.org');
+  deepStrictEqual(pagesAlias(url, alias), alias);
+  for (const other of [null, alias.replace('https:', 'http:'), alias.replace('standard', 'tv'),
+    alias.replace('ca-x.czyt.eu.org', 'another.invalid'), alias + '?other=1']) {
+    throws(() => pagesAlias(url, other));
   }
 });

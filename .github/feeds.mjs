@@ -3,7 +3,7 @@
 import { ok, strictEqual as equal } from 'node:assert';
 import { createHash, createPublicKey, verify } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { pins, slots } from './components.mjs';
+import { pagesAlias, pins, slots } from './components.mjs';
 
 const root = readFileSync(new URL('nsh-updates.pub', import.meta.url), 'utf8').trim();
 const key = createPublicKey({format: 'jwk', key: {
@@ -11,7 +11,15 @@ const key = createPublicKey({format: 'jwk', key: {
 }});
 
 async function download(url, limit) {
-  const r = await fetch(url, {redirect: 'error', signal: AbortSignal.timeout(20000)});
+  const signal = AbortSignal.timeout(20000);
+  let r = await fetch(url, {redirect: 'manual', signal});
+  if (r.status === 301) {
+    // GitHub Pages redirects the organization to its custom domain. Only the
+    // exact HTTPS alias of the same immutable file is an acceptable redirect.
+    await r.body?.cancel();
+    const target = pagesAlias(url, r.headers.get('location'));
+    r = await fetch(target, {redirect: 'error', signal});
+  }
   equal(r.status, 200, `Missing ${url}`);
   const chunks = [];
   let size = 0;
