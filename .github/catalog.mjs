@@ -3,6 +3,7 @@
 import { ok, strictEqual as equal, deepStrictEqual as same } from 'node:assert';
 import { createHash, createPrivateKey, createPublicKey, sign, verify } from 'node:crypto';
 import { lstatSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { pins } from './components.mjs';
 import { join } from 'node:path';
 
 const repository = 'ca-x/lune-plugins-releases';
@@ -59,6 +60,11 @@ function check(mode, tag, dir) {
     same([plugin.package, plugin.capability, plugin.license], unseen.get(plugin.id));
     unseen.delete(plugin.id);
     ok(version.test(plugin.version));
+    if (plugin.id !== 'tinyasr' && (major > 0 || minor > 3 || (minor === 3 && patch >= 22))) {
+      pins(plugin);
+    } else {
+      equal(plugin.components, undefined);
+    }
     same(new Set(Object.keys(plugin.binaries)), new Set(platforms.keys()));
     for (const [platform, machine] of platforms) {
       const {name, sha256} = plugin.binaries[platform];
@@ -88,7 +94,7 @@ function check(mode, tag, dir) {
   ok(verify(null, message, certified, result), 'Invalid catalog signature');
   // Verification runs never write/export a second signature for an existing tag.
   if (mode === 'sign') writeFileSync(join(dir, 'plugins.json.sig'), result, {flag: 'wx'});
-  console.log(`${tag}: certificate, ${packages.size} plugin identities, ${packages.size * platforms.size} ELF binaries, SHA-256 and Ed25519 OK (${mode})`);
+  console.log(`${tag}: certificate, ${data.plugins.length} plugin identities, ${data.plugins.length * platforms.size} ELF binaries, SHA-256 and Ed25519 OK (${mode})`);
 }
 
 check(...process.argv.slice(2));

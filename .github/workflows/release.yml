@@ -30,6 +30,7 @@ jobs:
       base: ${{ steps.latest.outputs.base }}
       build: ${{ steps.plan.outputs.build }}
       reuse: ${{ steps.plan.outputs.reuse }}
+      pages: ${{ steps.plan.outputs.pages }}
     steps:
       - name: Accept only stable tags
         run: |
@@ -58,6 +59,7 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 -B -m unittest discover -s .github
+      - run: node --test .github/components.test.mjs
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         id: source
         with:
@@ -151,6 +153,7 @@ jobs:
     env:
       BASE: ${{ needs.resolve.outputs.base }}
       REUSE: ${{ needs.resolve.outputs.reuse }}
+      PAGES: ${{ needs.resolve.outputs.pages }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -165,6 +168,7 @@ jobs:
           sparse-checkout: |
             plugins
             tools/release
+            native
             .github/signing
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: needs.resolve.outputs.build != ''
@@ -189,10 +193,13 @@ jobs:
           test "$(git rev-parse HEAD)" = "$SHA"
           exec > "$RUNNER_TEMP/catalog.log" 2>&1
           python3 -B -m unittest discover -s tools/release
+          python3 -B native/pins.py
           python3 -B tools/release/catalog.py "$TAG" "$GITHUB_REPOSITORY" ../built ../dist
           cp .github/signing/plugin-key.json{,.sig} ../dist/
       - name: Verify changed versions and reject changes to reused entries
-        run: python3 -B .github/packages.py check "$BASE" "$TAG" "$REUSE"
+        run: python3 -B .github/packages.py check "$BASE" "$TAG" "$REUSE" "$PAGES"
+      - name: Verify published NSH feeds and package digests before signing
+        run: node .github/feeds.mjs dist/plugins.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: unsigned
@@ -252,12 +259,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           BASE: ${{ needs.resolve.outputs.base }}
           BUILD: ${{ needs.resolve.outputs.build }}
+          PAGES: ${{ needs.resolve.outputs.pages }}
         run: |
           test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = "$BASE"
           {
             echo '目录版本不是插件版本。请通过 Web 插件市场按需更新，未变更的插件无需重装。'
             echo
-            echo "本次更新：$BUILD"
+            if [[ -n $BUILD ]]; then echo "更新服务端组件：$BUILD"; fi
+            if [[ -n $PAGES ]]; then echo "更新页面，沿用已验签服务端组件：$PAGES"; fi
             echo
             jq -r '.plugins[] | "- \(.profile.zh.name) \(.version)"' dist/plugins.json
           } > notes.md
