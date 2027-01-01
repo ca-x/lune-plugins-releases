@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from packages import IDS, carry, check, ids, plan
+from packages import IDS, crate, carry, check, ids, plan
 
 
 class PackageTests(unittest.TestCase):
@@ -32,11 +32,19 @@ class PackageTests(unittest.TestCase):
             folder = root / 'plugins' / name
             folder.mkdir(parents=True, exist_ok=True)
             version = (versions or {}).get(name, '0.3.13')
-            package = f'name="lune-{name}"\nversion="{version}"'
+            package = f'name="{crate(name)}"\nversion="{version}"'
             (folder / 'Cargo.toml').write_text(f'[package]\n{package}')
             deps = '["dep 1"]' if name == 'xiaoya' else '[]'
             lock.append(f'[[package]]\n{package}\ndependencies={deps}')
         (root / 'Cargo.lock').write_text('\n'.join(lock))
+
+    def test_sources_added_in_026(self):
+        sources = ['org.eu.czyt.bilibili', 'org.eu.czyt.rss']
+        self.source(self.old, '0.3.25')
+        self.source(self.new, '0.3.26', dict.fromkeys(sources, '0.3.26'))
+        self.assertEqual(plan(self.old, self.new, 'v0.3.25', 'v0.3.26'),
+                         (sources, list(ids('v0.3.25')), []))
+        self.assertEqual([crate(p) for p in sources], ['lune-bilibili-source', 'lune-rss-source'])
 
     def change(self, **kwargs):
         self.source(self.old, '0.3.15')

@@ -12,6 +12,13 @@ PLATFORMS = {'linux-x86_64', 'linux-aarch64'}
 IDS = ('hls-ad-filter', 'parental-control', 'content-source', 'xiaoya')
 
 
+SOURCES = {'org.eu.czyt.bilibili': 'lune-bilibili-source', 'org.eu.czyt.rss': 'lune-rss-source'}
+
+
+def crate(plugin):
+    return SOURCES.get(plugin, 'lune-' + plugin)
+
+
 def version(tag):
     if not re.fullmatch(r'v(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}', tag):
         raise ValueError('Expected a stable tag')
@@ -19,7 +26,9 @@ def version(tag):
 
 
 def ids(tag):
-    return IDS + (('tinyasr',) if version(tag) >= (0, 3, 19) else ())
+    current = version(tag)
+    return (IDS + (('tinyasr',) if current >= (0, 3, 19) else ())
+            + (tuple(SOURCES) if current >= (0, 3, 26) else ()))
 
 
 def toml(path):
@@ -65,7 +74,7 @@ def snapshot(root, tag):
         folder = root / 'plugins' / plugin
         manifest = toml(folder / 'Cargo.toml')
         name = manifest['package']['name']
-        if name != 'lune-' + plugin:
+        if name != crate(plugin):
             raise ValueError('Unexpected Cargo package')
         package_tag = 'v' + manifest['package'].pop('version')
         if version(package_tag) > version(tag):
@@ -149,7 +158,7 @@ def carry(reuse, base, prior, built):
     previous = entries(prior)
     for plugin in reuse:
         for platform, asset in previous[plugin]['binaries'].items():
-            dest = built / f"lune_{plugin.replace('-', '_')}-{platform}.so"
+            dest = built / f"{crate(plugin).replace('-', '_')}-{platform}.so"
             if dest.exists():
                 raise ValueError('Unexpected rebuild of an unchanged plugin')
             shutil.copyfile(prior / asset['name'], dest)

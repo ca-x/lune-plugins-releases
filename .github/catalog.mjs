@@ -3,7 +3,7 @@
 import { ok, strictEqual as equal, deepStrictEqual as same } from 'node:assert';
 import { createHash, createPrivateKey, createPublicKey, sign, verify } from 'node:crypto';
 import { lstatSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { pins } from './components.mjs';
+import { pins, sources } from './components.mjs';
 import { join } from 'node:path';
 
 const repository = 'ca-x/lune-plugins-releases';
@@ -56,6 +56,9 @@ function check(mode, tag, dir) {
   if (major > 0 || minor > 3 || (minor === 3 && patch >= 19)) {
     unseen.set('tinyasr', ['tinyasr', 'speech', 'free']);
   }
+  if (major > 0 || minor > 3 || (minor === 3 && patch >= 26)) {
+    for (const id of sources.keys()) unseen.set(id, [id, 'source', 'professional']);
+  }
   for (const plugin of data.plugins) {
     same([plugin.package, plugin.capability, plugin.license], unseen.get(plugin.id));
     unseen.delete(plugin.id);
@@ -68,7 +71,8 @@ function check(mode, tag, dir) {
     same(new Set(Object.keys(plugin.binaries)), new Set(platforms.keys()));
     for (const [platform, machine] of platforms) {
       const {name, sha256} = plugin.binaries[platform];
-      equal(name, `lune-${plugin.id}-${plugin.version}-${platform}.so`);
+      const crate = sources.get(plugin.id) ?? `lune-${plugin.id}`;
+      equal(name, `${crate}-${plugin.version}-${platform}.so`);
       const bytes = read(name, 16 * 1024 * 1024);
       // ELF64, little endian, shared object, expected CPU.
       equal(bytes.subarray(0, 6).toString('hex'), '7f454c460201');

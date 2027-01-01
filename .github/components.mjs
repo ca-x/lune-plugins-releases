@@ -1,7 +1,11 @@
 import { ok, strictEqual as equal, deepStrictEqual as same } from 'node:assert';
 
 // No URLs or alternate hosts are accepted from a release artifact.
-export const slots = ['hls-ad-filter', 'parental-control', 'content-source', 'xiaoya'];
+export const sources = new Map([
+  ['org.eu.czyt.bilibili', 'lune-bilibili-source'],
+  ['org.eu.czyt.rss', 'lune-rss-source'],
+]);
+export const slots = ['hls-ad-filter', 'parental-control', 'content-source', 'xiaoya', ...sources.keys()];
 const variants = ['standard', 'tv'];
 function fields(value, names) {
   same(Object.keys(value).sort(), names);

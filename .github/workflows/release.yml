@@ -129,12 +129,21 @@ jobs:
             rust:1.100-bookworm bash -euo pipefail -c '
               read -ra plugins <<< "$BUILD"
               args=()
-              for id in "${plugins[@]}"; do args+=(-p "lune-$id"); done
+              crates=()
+              for id in "${plugins[@]}"; do
+                case "$id" in
+                  org.eu.czyt.bilibili) crate=lune-bilibili-source ;;
+                  org.eu.czyt.rss) crate=lune-rss-source ;;
+                  *) crate="lune-$id" ;;
+                esac
+                crates+=("$crate")
+                args+=(-p "$crate")
+              done
               cargo test --locked "${args[@]}"
               cargo build --release --locked --lib "${args[@]}"
-              for id in "${plugins[@]}"; do
-                name=${id//-/_}
-                cp "$CARGO_TARGET_DIR/release/liblune_${name}.so" "/out/lune_${name}-linux-$ARCH.so"
+              for crate in "${crates[@]}"; do
+                name=${crate//-/_}
+                cp "$CARGO_TARGET_DIR/release/lib${name}.so" "/out/${name}-linux-$ARCH.so"
               done
             ' > "$RUNNER_TEMP/build.log" 2>&1
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

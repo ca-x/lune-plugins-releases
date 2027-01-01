@@ -3,7 +3,7 @@
 import { ok, strictEqual as equal } from 'node:assert';
 import { createHash, createPublicKey, verify } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { pagesAlias, pins, slots } from './components.mjs';
+import { pagesAlias, pins, slots, sources } from './components.mjs';
 
 const root = readFileSync(new URL('nsh-updates.pub', import.meta.url), 'utf8').trim();
 const key = createPublicKey({format: 'jwk', key: {
@@ -52,6 +52,9 @@ async function check({id, pin, url}) {
   console.log(`${pin.id} ${pin.version} build ${pin.build}: NSH signature and package OK`);
 }
 
-const {plugins} = JSON.parse(readFileSync(process.argv[2]));
-const feeds = slots.flatMap(id => pins(plugins.find(p => p.id === id)));
+const {plugins, tag} = JSON.parse(readFileSync(process.argv[2]));
+const [major, minor, patch] = tag.slice(1).split('.').map(Number);
+const withSources = major > 0 || minor > 3 || (minor === 3 && patch >= 26);
+const required = slots.filter(id => withSources || !sources.has(id));
+const feeds = required.flatMap(id => pins(plugins.find(p => p.id === id)));
 await Promise.all(feeds.map(check));
